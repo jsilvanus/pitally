@@ -31,7 +31,8 @@
   },
   "files": [
     "dist",
-    "bin"
+    "bin",
+    "openapi"
   ],
   "pi": {
     "service": "pitally",

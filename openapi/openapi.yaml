@@ -1,0 +1,1346 @@
+openapi: 3.1.0
+info:
+  title: PiLight API
+  description: Tally light controller service and CLI for Tally-Ma wireless tally lights over UDP, HTTP, and Cloud/MQTT
+  version: 0.1.0
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:3107
+    description: Local development server
+
+tags:
+  - name: Health
+    description: Service health checks
+  - name: Lights
+    description: Tally light device management
+  - name: State
+    description: Light state control
+  - name: Animation
+    description: Animation and effects
+  - name: Rules
+    description: Conditional rules and automation
+  - name: Segments
+    description: Light segment control
+  - name: Telemetry
+    description: System telemetry and status
+  - name: Discovery
+    description: mDNS discovery
+  - name: Events
+    description: Event streaming
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Check service health
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: pitally
+
+  /api/v1/status:
+    get:
+      tags:
+        - Health
+      summary: Service status
+      description: Get detailed service status and device count
+      operationId: getStatus
+      responses:
+        '200':
+          description: Service status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  deviceCount:
+                    type: integer
+                  uptimeSeconds:
+                    type: integer
+                  devices:
+                    type: array
+                    items:
+                      type: object
+
+  /api/v1/lights:
+    get:
+      tags:
+        - Lights
+      summary: List all lights
+      description: Get all registered tally light devices
+      operationId: listLights
+      responses:
+        '200':
+          description: List of lights
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    ip:
+                      type: string
+                    mode:
+                      type: string
+                      enum: [pgm, prv, off, color]
+                    rgb:
+                      type: array
+                      items:
+                        type: integer
+                      minItems: 3
+                      maxItems: 3
+                    isConnected:
+                      type: boolean
+
+    post:
+      tags:
+        - Lights
+      summary: Register or update a light
+      description: Register a new tally light device or update an existing one
+      operationId: registerLight
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - id
+              properties:
+                id:
+                  type: string
+                  description: Unique device identifier
+                ip:
+                  type: string
+                  description: Device IP address
+                port:
+                  type: integer
+                  description: Device port (default depends on protocol)
+                rules:
+                  type: array
+                  description: Initial conditional rules
+                  items:
+                    type: object
+
+      responses:
+        '201':
+          description: Light registered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  ip:
+                    type: string
+                  mode:
+                    type: string
+
+        '400':
+          description: Bad request - missing required field "id"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}:
+    get:
+      tags:
+        - Lights
+      summary: Get light details
+      description: Retrieve details of a specific light
+      operationId: getLight
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Light ID
+
+      responses:
+        '200':
+          description: Light details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  ip:
+                    type: string
+                  mode:
+                    type: string
+                  rgb:
+                    type: array
+                    items:
+                      type: integer
+                  isConnected:
+                    type: boolean
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+    delete:
+      tags:
+        - Lights
+      summary: Delete a light
+      description: Remove a light device from the system
+      operationId: deleteLight
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      responses:
+        '200':
+          description: Light deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/state:
+    post:
+      tags:
+        - State
+      summary: Set light state
+      description: Set light mode (PGM, PRV, OFF) or custom color
+      operationId: setLightState
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - mode
+              properties:
+                mode:
+                  type: string
+                  enum: [pgm, prv, off, color]
+                  description: Light mode
+                rgb:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 255
+                  minItems: 3
+                  maxItems: 3
+                  description: Required for mode="color"
+
+      responses:
+        '200':
+          description: State set
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  mode:
+                    type: string
+                  rgb:
+                    type: array
+
+        '400':
+          description: Invalid mode or missing RGB for color mode
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/animation/frame:
+    post:
+      tags:
+        - Animation
+      summary: Stream animation frame
+      description: Send a 9-zone RGB animation frame to the light over UDP
+      operationId: streamAnimationFrame
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - zones
+              properties:
+                zones:
+                  type: array
+                  description: Array of exactly 9 RGB triplets
+                  items:
+                    type: array
+                    items:
+                      type: integer
+                      minimum: 0
+                      maximum: 255
+                    minItems: 3
+                    maxItems: 3
+                  minItems: 9
+                  maxItems: 9
+
+      responses:
+        '200':
+          description: Frame sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  bytesSent:
+                    type: integer
+
+        '400':
+          description: Invalid zones array
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/animation/rainbow:
+    post:
+      tags:
+        - Animation
+      summary: Start rainbow animation
+      description: Start a moving rainbow animation
+      operationId: startRainbowAnimation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                durationSec:
+                  type: number
+                  description: Duration in seconds (0 or omitted for indefinite)
+                fps:
+                  type: integer
+                  default: 20
+                  description: Frames per second
+
+      responses:
+        '200':
+          description: Animation started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/animation/stop:
+    post:
+      tags:
+        - Animation
+      summary: Stop animation
+      description: Stop any running animation on the light
+      operationId: stopAnimation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      responses:
+        '200':
+          description: Animation stopped
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  state:
+                    type: object
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/cue:
+    post:
+      tags:
+        - Animation
+      summary: Camera operator PTZ cue
+      description: Send pan/zoom cue or operator call to camera over UDP
+      operationId: cueCameraOperator
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - direction
+              properties:
+                direction:
+                  type: string
+                  enum: [pan-left, pan-right, zoom-in, zoom-out, operator-call]
+                durationMs:
+                  type: integer
+                  default: 2000
+                  description: Duration in milliseconds
+
+      responses:
+        '200':
+          description: Cue sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  direction:
+                    type: string
+                  durationMs:
+                    type: integer
+
+        '400':
+          description: Invalid direction
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/segments:
+    post:
+      tags:
+        - Segments
+      summary: Configure segments
+      description: Set free segments on a light
+      operationId: configureSegments
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - segments
+              properties:
+                segments:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      color:
+                        type: array
+                        items:
+                          type: integer
+
+      responses:
+        '200':
+          description: Segments configured
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  state:
+                    type: object
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/segments/{segmentId}:
+    post:
+      tags:
+        - Segments
+      summary: Update segment color
+      description: Update the color of a single segment
+      operationId: updateSegmentColor
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: segmentId
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - color
+              properties:
+                color:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                    maximum: 255
+                  minItems: 3
+                  maxItems: 3
+
+      responses:
+        '200':
+          description: Segment updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  state:
+                    type: object
+
+        '400':
+          description: Invalid color
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+        '404':
+          description: Light or segment not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/conditionals:
+    get:
+      tags:
+        - Rules
+      summary: List conditionals
+      description: Get available conditional operators for rules
+      operationId: getConditionals
+      responses:
+        '200':
+          description: Conditionals catalog
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/v1/lights/{id}/rules:
+    get:
+      tags:
+        - Rules
+      summary: Get light rules
+      description: Retrieve conditional rules for a light
+      operationId: getLightRules
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      responses:
+        '200':
+          description: Light rules
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  rules:
+                    type: array
+                    items:
+                      type: object
+                  activeRuleId:
+                    type: string
+                    nullable: true
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+    put:
+      tags:
+        - Rules
+      summary: Replace rules
+      description: Replace all rules for a light
+      operationId: setLightRules
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - rules
+              properties:
+                rules:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - id
+                      - action
+                    properties:
+                      id:
+                        type: string
+                      action:
+                        type: string
+
+      responses:
+        '200':
+          description: Rules set
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  state:
+                    type: object
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+    post:
+      tags:
+        - Rules
+      summary: Add rule
+      description: Add a new conditional rule or replace all rules
+      operationId: addLightRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required:
+                    - rules
+                  properties:
+                    rules:
+                      type: array
+                      items:
+                        type: object
+                - type: object
+                  required:
+                    - id
+                    - action
+                  properties:
+                    id:
+                      type: string
+                    action:
+                      type: string
+
+      responses:
+        '200':
+          description: Rule added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  state:
+                    type: object
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/rules/{ruleId}:
+    delete:
+      tags:
+        - Rules
+      summary: Delete rule
+      description: Remove a conditional rule from a light
+      operationId: deleteRule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+
+      responses:
+        '200':
+          description: Rule deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  state:
+                    type: object
+
+        '404':
+          description: Light or rule not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/telemetry:
+    get:
+      tags:
+        - Telemetry
+      summary: Get telemetry snapshot
+      description: Get current system status and telemetry snapshot
+      operationId: getTelemetry
+      responses:
+        '200':
+          description: Telemetry snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  timestamp:
+                    type: string
+                    format: date-time
+                  systemStatus:
+                    type: object
+
+    post:
+      tags:
+        - Telemetry
+      summary: Ingest telemetry
+      description: Update system telemetry from external sources (ATEM, YouTube, Projectors, etc.)
+      operationId: ingestTelemetry
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                atem:
+                  type: object
+                  description: ATEM switcher state
+                youtube:
+                  type: object
+                  description: YouTube stream status
+                projectors:
+                  type: object
+                  description: Projector state
+                atlona:
+                  type: object
+                  description: Atlona switch state
+
+      responses:
+        '200':
+          description: Telemetry ingested
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  snapshot:
+                    type: object
+
+  /api/v1/lights/{id}/call:
+    post:
+      tags:
+        - Lights
+      summary: Trigger flash call
+      description: Trigger a flash call on the light
+      operationId: triggerCall
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      responses:
+        '200':
+          description: Call triggered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  response:
+                    type: object
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/hold:
+    post:
+      tags:
+        - Lights
+      summary: Set hold data toggle
+      description: Enable or disable hold server data on the light
+      operationId: setHoldData
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - hold
+              properties:
+                hold:
+                  type: boolean
+
+      responses:
+        '200':
+          description: Hold set
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  response:
+                    type: object
+                  state:
+                    type: object
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/lights/{id}/brightness:
+    post:
+      tags:
+        - Lights
+      summary: Set brightness level
+      description: Set light brightness to LOW, MEDIUM, or HIGH
+      operationId: setBrightness
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - level
+              properties:
+                level:
+                  type: string
+                  enum: [LOW, MEDIUM, HIGH]
+
+      responses:
+        '200':
+          description: Brightness set
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  response:
+                    type: object
+                  state:
+                    type: object
+
+        '400':
+          description: Invalid level
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+        '404':
+          description: Light not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/batch:
+    post:
+      tags:
+        - Lights
+      summary: Batch set states
+      description: Set states for multiple lights in one request
+      operationId: batchSetStates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - states
+              properties:
+                states:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - id
+                      - mode
+                    properties:
+                      id:
+                        type: string
+                      mode:
+                        type: string
+                        enum: [pgm, prv, off, color]
+                      rgb:
+                        type: array
+                        items:
+                          type: integer
+                        minItems: 3
+                        maxItems: 3
+
+      responses:
+        '200':
+          description: Batch states set
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  states:
+                    type: array
+
+        '400':
+          description: Invalid states array
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/direct/udp:
+    post:
+      tags:
+        - Lights
+      summary: Direct UDP command
+      description: Send a direct one-off UDP command to an IP address
+      operationId: directUdpCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ip
+              properties:
+                ip:
+                  type: string
+                  description: Destination IP address
+                mode:
+                  type: string
+                  enum: [pgm, prv, off]
+                  description: Mode preset
+                rgb:
+                  type: array
+                  items:
+                    type: integer
+                  minItems: 3
+                  maxItems: 3
+                  description: Custom RGB color
+                port:
+                  type: integer
+                  description: Destination port
+
+      responses:
+        '200':
+          description: Command sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  bytesSent:
+                    type: integer
+                  ip:
+                    type: string
+                  rgb:
+                    type: array
+
+        '400':
+          description: Missing required field
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/direct/http:
+    post:
+      tags:
+        - Lights
+      summary: Direct HTTP command
+      description: Send a direct one-off HTTP command to an IP address
+      operationId: directHttpCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ip
+                - command
+              properties:
+                ip:
+                  type: string
+                  description: Destination IP address
+                command:
+                  type: string
+                  description: HTTP command
+                port:
+                  type: integer
+                  description: Destination port
+
+      responses:
+        '200':
+          description: Command sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  response:
+                    type: object
+
+        '400':
+          description: Missing required fields
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+
+  /api/v1/discovery:
+    get:
+      tags:
+        - Discovery
+      summary: Get discovered devices
+      description: Get list of discovered mDNS devices
+      operationId: getDiscoveredDevices
+      responses:
+        '200':
+          description: Discovered devices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  discovered:
+                    type: array
+                    items:
+                      type: object
+                  count:
+                    type: integer
+
+  /api/v1/discovery/scan:
+    post:
+      tags:
+        - Discovery
+      summary: Scan for devices
+      description: Trigger mDNS discovery scan
+      operationId: scanDevices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                waitMs:
+                  type: integer
+                  default: 1500
+                  description: Wait time in milliseconds
+
+      responses:
+        '200':
+          description: Scan results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  count:
+                    type: integer
+                  discovered:
+                    type: array
+
+  /api/v1/events:
+    get:
+      tags:
+        - Events
+      summary: Stream events
+      description: Server-Sent Events stream of device changes
+      operationId: streamEvents
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              schema:
+                type: object
+                properties:
+                  event:
+                    type: string
+                    enum: [snapshot, change]
+                  data:
+                    type: object
