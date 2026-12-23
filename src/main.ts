@@ -1,4 +1,5 @@
 import { createServer } from './server.js';
+import { readAccessConfig } from './access.js';
 import { TallyManager } from './manager.js';
 import { type TallyLightConfig } from './types.js';
 
@@ -24,6 +25,7 @@ if (process.env.PITALLY_DEVICES) {
 }
 
 const server = createServer({
+  access: readAccessConfig(process.env, 'PITALLY'),
   port: PORT,
   host: HOST,
   manager,
